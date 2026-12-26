@@ -1,0 +1,96 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/AmanShamsheerSheikh/UrlShortener/internal/auth"
+	"github.com/AmanShamsheerSheikh/UrlShortener/internal/database"
+	"github.com/AmanShamsheerSheikh/UrlShortener/internal/middleware"
+	"github.com/AmanShamsheerSheikh/UrlShortener/internal/user"
+)
+
+func main() {
+	dbCtx := context.Background()
+
+	pool, err := database.CreatePostgresPool(dbCtx)
+
+	if err != nil {
+		fmt.Println("Error in connection to database: ", err)
+		return
+	}
+
+	defer pool.Close()
+
+	fmt.Println("Connected to pool!")
+
+	jwtService := auth.NewJWTService([]byte("11El3eLPjRW9fF3V1yHVdVbEVQBX8Oe8/qGr6SBB+H8="), "url-shortener")
+
+	userRepo := user.NewPostgresRepository(pool)
+	userServicer := user.NewService(userRepo, jwtService)
+	userHandler := user.NewHandler(userServicer)
+
+	mux := http.NewServeMux()
+
+	mux.Handle("GET /", middleware.LoginMiddleware(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+
+			userId, ok := middleware.GetUserID(r.Context())
+
+			if !ok {
+				http.Error(w, "Invalid request", http.StatusInternalServerError)
+				return
+			}
+
+			json.NewEncoder(w).Encode(
+				map[string]string{"message": "Hello From " + strconv.FormatInt(userId, 10)},
+			)
+		}),
+		jwtService,
+	))
+
+	mux.HandleFunc("POST /auth/register", userHandler.Register)
+
+	mux.HandleFunc("POST /auth/login", userHandler.Login)
+
+	mux.HandleFunc("POST /auth/refresh", userHandler.RefreshAuthToken)
+
+	mux.HandleFunc("POST /auth/logout", userHandler.Logout)
+
+	srv := &http.Server{
+		Addr:              ":8080",
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server failed", "err", err)
+			os.Exit(1)
+		}
+	}()
+
+	serverCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-serverCtx.Done()
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("shutdown error", "err", err)
+	}
+}
