@@ -32,21 +32,22 @@ func (s *Service) Register(
 	req.Email = strings.TrimSpace(req.Email)
 
 	if req.Email == "" || req.Password == "" {
-		return nil, errors.New("Email and Password are required")
+		return nil, ErrMissingCredentials
 	}
 
 	if len(req.Password) < 8 {
-		return nil, errors.New("password must atleast be 8 characters")
+		return nil, ErrPasswordTooShort
 	}
 
-	existinguser, err := s.repo.GetByEmail(ctx, req.Email)
+	_, err := s.repo.GetByEmail(ctx, req.Email)
 
-	if err != nil {
+	if err == nil {
+		return nil, ErrEmailAlreadyUsed
+	}
+
+	// ErrUserNotFound means the email is free to register.
+	if !errors.Is(err, ErrUserNotFound) {
 		return nil, err
-	}
-
-	if existinguser != nil {
-		return nil, errors.New("email already registered")
 	}
 
 	hashPassword, err := bcrypt.GenerateFromPassword(
@@ -63,7 +64,7 @@ func (s *Service) Register(
 		PasswordHash: string(hashPassword),
 	}
 
-	err = s.repo.Create(ctx, *newUser)
+	err = s.repo.Create(ctx, newUser)
 
 	if err != nil {
 		return nil, err
@@ -98,11 +99,11 @@ func (s *Service) Login(
 	existinguser, err := s.repo.GetByEmail(ctx, req.Email)
 
 	if err != nil {
+		// Don't reveal whether the email is registered.
+		if errors.Is(err, ErrUserNotFound) {
+			return "", "", ErrInvalidCredentials
+		}
 		return "", "", err
-	}
-
-	if existinguser == nil {
-		return "", "", errors.New("Invalid Credentials")
 	}
 
 	err = bcrypt.CompareHashAndPassword(
@@ -111,7 +112,7 @@ func (s *Service) Login(
 	)
 
 	if err != nil {
-		return "", "", errors.New("Invalid Credentials")
+		return "", "", ErrInvalidCredentials
 	}
 
 	jwtToken, err := s.jwtService.GenerateAccessToken(existinguser.ID)
@@ -134,6 +135,10 @@ func (s *Service) RefreshAuthToken(
 	req RefreshTokenRequest,
 ) (string, string, error) {
 
+	if req.RefreshToken == "" {
+		return "", "", ErrEmptyRefreshToken
+	}
+
 	refreshHash := sha256.Sum256([]byte(req.RefreshToken))
 	refreshHashString := hex.EncodeToString(refreshHash[:])
 
@@ -143,10 +148,14 @@ func (s *Service) RefreshAuthToken(
 		return "", "", err
 	}
 
-	var refreshToken string
+	if revoked_at != nil || !time.Now().Before(expires_at) {
+		return "", "", ErrInvalidRefreshToken
+	}
 
-	if revoked_at != nil || time.Now().After(expires_at) {
-		refreshToken, err = s.generateRefreshToken(ctx, userId)
+	newRefreshToken, newRefreshHash, err := s.jwtService.GenerateRefreshToken()
+
+	if err != nil {
+		return "", "", err
 	}
 
 	jwtToken, err := s.jwtService.GenerateAccessToken(userId)
@@ -155,13 +164,23 @@ func (s *Service) RefreshAuthToken(
 		return "", "", err
 	}
 
-	return jwtToken, refreshToken, nil
+	err = s.repo.RotateRefreshToken(ctx, refreshHashString, newRefreshHash, time.Now().UTC().AddDate(0, 0, 7))
+
+	if err != nil {
+		return "", "", err
+	}
+
+	return jwtToken, newRefreshToken, nil
 }
 
 func (s *Service) Logout(
 	ctx context.Context,
 	req LogoutRequest,
 ) error {
+
+	if req.RefreshToken == "" {
+		return ErrEmptyRefreshToken
+	}
 
 	refreshHash := sha256.Sum256([]byte(req.RefreshToken))
 	refreshHashString := hex.EncodeToString(refreshHash[:])

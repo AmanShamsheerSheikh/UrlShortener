@@ -23,11 +23,11 @@ type LoginRequest struct {
 }
 
 type RefreshTokenRequest struct {
-	RefreshToken string
+	RefreshToken string `json:"refresh_token"`
 }
 
 type LogoutRequest struct {
-	RefreshToken string
+	RefreshToken string `json:"refresh_token"`
 }
 
 type AuthResponse struct {

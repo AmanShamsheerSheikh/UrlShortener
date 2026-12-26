@@ -71,16 +71,23 @@ func (j *JWTService) ValidateAccessToken(tokenString string) (int64, error) {
 	)
 
 	if err != nil {
-		return 0, err
+		switch {
+		case errors.Is(err, jwt.ErrTokenExpired):
+			return 0, ErrExpiredJWT
+		case errors.Is(err, jwt.ErrTokenInvalidIssuer):
+			return 0, ErrInvalidJWTIssuer
+		default:
+			return 0, ErrInvalidJWT
+		}
 	}
 
 	if !token.Valid {
-		return 0, errors.New("invalid token")
+		return 0, ErrInvalidJWT
 	}
 
 	userID, err := strconv.ParseInt(claims.Subject, 10, 64)
 	if err != nil || userID <= 0 {
-		return 0, errors.New("invalid user ID")
+		return 0, ErrInvalidJWT
 	}
 
 	return userID, nil

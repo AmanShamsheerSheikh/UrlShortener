@@ -2,6 +2,8 @@ package user
 
 import (
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -12,6 +14,23 @@ type Handler struct {
 func NewHandler(service *Service) *Handler {
 	return &Handler{
 		service: *service,
+	}
+}
+
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrMissingCredentials),
+		errors.Is(err, ErrPasswordTooShort),
+		errors.Is(err, ErrEmptyRefreshToken):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, ErrInvalidCredentials),
+		errors.Is(err, ErrInvalidRefreshToken):
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+	case errors.Is(err, ErrEmailAlreadyUsed):
+		http.Error(w, err.Error(), http.StatusConflict)
+	default:
+		slog.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 	}
 }
 
@@ -29,7 +48,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	user, err := h.service.Register(r.Context(), req)
 
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, r, err)
 		return
 	}
 
@@ -51,7 +70,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	authToken, refreshToken, err := h.service.Login(r.Context(), req)
 
 	if err != nil {
-		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+		writeError(w, r, err)
 		return
 	}
 
@@ -78,7 +97,7 @@ func (h *Handler) RefreshAuthToken(w http.ResponseWriter, r *http.Request) {
 	newAuthToken, refreshToken, err := h.service.RefreshAuthToken(r.Context(), req)
 
 	if err != nil {
-		http.Error(w, "401 Unauthorized", http.StatusUnauthorized)
+		writeError(w, r, err)
 		return
 	}
 
@@ -105,7 +124,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	err = h.service.Logout(r.Context(), req)
 
 	if err != nil {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		writeError(w, r, err)
 		return
 	}
 

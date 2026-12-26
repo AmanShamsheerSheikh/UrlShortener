@@ -33,7 +33,13 @@ func main() {
 
 	fmt.Println("Connected to pool!")
 
-	jwtService := auth.NewJWTService([]byte("11El3eLPjRW9fF3V1yHVdVbEVQBX8Oe8/qGr6SBB+H8="), "url-shortener")
+	secret, exists := os.LookupEnv("JWT_SECRET")
+	if !exists || secret == "" {
+		slog.Error("JWT secret not found")
+		return
+	}
+
+	jwtService := auth.NewJWTService([]byte(secret), "url-shortener")
 
 	userRepo := user.NewPostgresRepository(pool)
 	userServicer := user.NewService(userRepo, jwtService)

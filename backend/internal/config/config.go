@@ -63,7 +63,5 @@ func LoadConfig() (Config, error) {
 		PGBOUNCER_DEFAULT_POOL_SIZE: maxPoolSize,
 	}
 
-	fmt.Println("Local server config: ", config)
-
 	return config, nil
 }
