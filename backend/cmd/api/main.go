@@ -25,7 +25,7 @@ func main() {
 	pool, err := database.CreatePostgresPool(dbCtx)
 
 	if err != nil {
-		slog.Error("Error in connection to database: ", err)
+		slog.Error("Error connecting to database", "error", err)
 		os.Exit(1)
 	}
 
