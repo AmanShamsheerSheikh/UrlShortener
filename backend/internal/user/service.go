@@ -24,12 +24,16 @@ func NewService(repo Repository, jwtService *auth.JWTService) *Service {
 	}
 }
 
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 func (s *Service) Register(
 	ctx context.Context,
 	req RegisterRequest,
 ) (*User, error) {
 
-	req.Email = strings.TrimSpace(req.Email)
+	req.Email = normalizeEmail(req.Email)
 
 	if req.Email == "" || req.Password == "" {
 		return nil, ErrMissingCredentials
@@ -37,6 +41,10 @@ func (s *Service) Register(
 
 	if len(req.Password) < 8 {
 		return nil, ErrPasswordTooShort
+	}
+
+	if len([]byte(req.Password)) > 72 {
+		return nil, ErrPasswordTooLong
 	}
 
 	_, err := s.repo.GetByEmail(ctx, req.Email)
@@ -95,6 +103,16 @@ func (s *Service) Login(
 	ctx context.Context,
 	req LoginRequest,
 ) (string, string, error) {
+
+	if strings.TrimSpace(req.Email) == "" {
+		return "", "", ErrInvalidCredentials
+	}
+
+	if req.Password == "" {
+		return "", "", ErrInvalidCredentials
+	}
+
+	req.Email = normalizeEmail(req.Email)
 
 	existinguser, err := s.repo.GetByEmail(ctx, req.Email)
 

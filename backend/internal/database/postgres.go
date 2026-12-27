@@ -18,8 +18,6 @@ func CreatePostgresPool(ctx context.Context) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 
-	fmt.Printf("Loaded config: %+v\n", cfg)
-
 	poolConfig, err := pgxpool.ParseConfig("")
 
 	if err != nil {
@@ -35,8 +33,6 @@ func CreatePostgresPool(ctx context.Context) (*pgxpool.Pool, error) {
 	switch cfg.SSL_MODE {
 	case "disable", "":
 		poolConfig.ConnConfig.TLSConfig = nil
-	case "require":
-		poolConfig.ConnConfig.TLSConfig = &tls.Config{InsecureSkipVerify: true}
 	case "verify-full":
 		poolConfig.ConnConfig.TLSConfig = &tls.Config{ServerName: cfg.POSTGRES_HOST}
 	default:

@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -22,33 +24,52 @@ type Config struct {
 }
 
 func LoadConfig() (Config, error) {
-
 	var config Config
 
 	if err := godotenv.Load(); err != nil {
-		log.Fatalf("error loading .env file: %v", err)
+		slog.Info(".env file not found; using environment variables")
+	}
+
+	getRequiredInt := func(key string) (int, error) {
+		value := strings.TrimSpace(os.Getenv(key))
+
+		if value == "" {
+			return 0, fmt.Errorf("%s is required", key)
+		}
+
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return 0, fmt.Errorf("%s must be a valid integer: %w", key, err)
+		}
+
+		return parsed, nil
+	}
+
+	postgresPort, err := getRequiredInt("POSTGRES_PORT")
+	if err != nil {
 		return config, err
 	}
 
-	postgresPort, portErr := strconv.Atoi(os.Getenv("POSTGRES_PORT"))
-
-	if portErr != nil {
-		fmt.Printf("Error in loading max client conn config")
-		return config, portErr
+	if postgresPort < 1 || postgresPort > 65535 {
+		return config, errors.New("POSTGRES_PORT must be between 1 and 65535")
 	}
 
-	maxClientConn, maxConnErr := strconv.Atoi(os.Getenv("PGBOUNCER_MAX_CLIENT_CONN"))
-
-	if maxConnErr != nil {
-		fmt.Printf("Error in loading max client conn config")
-		return config, maxConnErr
+	maxClientConn, err := getRequiredInt("PGBOUNCER_MAX_CLIENT_CONN")
+	if err != nil {
+		return config, err
 	}
 
-	maxPoolSize, maxPoolErr := strconv.Atoi(os.Getenv("PGBOUNCER_DEFAULT_POOL_SIZE"))
+	if maxClientConn <= 0 {
+		return config, errors.New("PGBOUNCER_MAX_CLIENT_CONN must be positive")
+	}
 
-	if maxPoolErr != nil {
-		fmt.Printf("Error in loading max pool size config")
-		return config, maxPoolErr
+	maxPoolSize, err := getRequiredInt("PGBOUNCER_DEFAULT_POOL_SIZE")
+	if err != nil {
+		return config, err
+	}
+
+	if maxPoolSize <= 0 {
+		return config, errors.New("PGBOUNCER_DEFAULT_POOL_SIZE must be positive")
 	}
 
 	config = Config{

@@ -16,5 +16,6 @@ var (
 	// Request validation errors
 	ErrMissingCredentials = errors.New("email and password are required")
 	ErrPasswordTooShort   = errors.New("password must be at least 8 characters")
+	ErrPasswordTooLong    = errors.New("password exceeds maximum length")
 	ErrEmptyRefreshToken  = errors.New("refresh token is required")
 )
