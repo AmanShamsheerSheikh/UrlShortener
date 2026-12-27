@@ -25,8 +25,8 @@ func main() {
 	pool, err := database.CreatePostgresPool(dbCtx)
 
 	if err != nil {
-		fmt.Println("Error in connection to database: ", err)
-		return
+		slog.Error("Error in connection to database: ", err)
+		os.Exit(1)
 	}
 
 	defer pool.Close()
@@ -36,7 +36,7 @@ func main() {
 	secret, exists := os.LookupEnv("JWT_SECRET")
 	if !exists || secret == "" {
 		slog.Error("JWT secret not found")
-		return
+		os.Exit(1)
 	}
 
 	jwtService := auth.NewJWTService([]byte(secret), "url-shortener")
@@ -47,7 +47,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	mux.Handle("GET /", middleware.LoginMiddleware(
+	mux.Handle("GET /{$}", middleware.LoginMiddleware(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 

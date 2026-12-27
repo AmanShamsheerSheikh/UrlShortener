@@ -3,86 +3,73 @@ package config
 import (
 	"errors"
 	"fmt"
-	"log/slog"
+	"io/fs"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	POSTGRES_HOST               string
-	POSTGRES_USER               string
-	POSTGRES_PASSWORD           string
-	POSTGRES_DB                 string
-	POSTGRES_PORT               int
-	SSL_MODE                    string
-	PGBOUNCER_POOL_MODE         string
-	PGBOUNCER_MAX_CLIENT_CONN   int
-	PGBOUNCER_DEFAULT_POOL_SIZE int
+	PostgresHost     string
+	PostgresPort     int
+	PostgresUser     string
+	PostgresPassword string
+	PostgresDB       string
+	SSLMode          string
+	PoolMode         string
+	MaxClientConn    int
+	DefaultPoolSize  int
+	JWTSecret        string
+}
+
+// loader reads env vars and remembers every error.
+type loader struct {
+	errs []error
+}
+
+func (l *loader) str(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		l.errs = append(l.errs, fmt.Errorf("%s is required", key))
+	}
+	return v
+}
+
+func (l *loader) int(key string) int {
+	v := l.str(key)
+	if v == "" {
+		return 0 // already recorded as missing
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("%s must be a number, got %q", key, v))
+	}
+	return n
 }
 
 func LoadConfig() (Config, error) {
-	var config Config
-
-	if err := godotenv.Load(); err != nil {
-		slog.Info(".env file not found; using environment variables")
+	// .env is optional: in production the variables are set directly.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Config{}, fmt.Errorf("load .env: %w", err)
 	}
 
-	getRequiredInt := func(key string) (int, error) {
-		value := strings.TrimSpace(os.Getenv(key))
-
-		if value == "" {
-			return 0, fmt.Errorf("%s is required", key)
-		}
-
-		parsed, err := strconv.Atoi(value)
-		if err != nil {
-			return 0, fmt.Errorf("%s must be a valid integer: %w", key, err)
-		}
-
-		return parsed, nil
+	var l loader
+	cfg := Config{
+		PostgresHost:     l.str("POSTGRES_HOST"),
+		PostgresPort:     l.int("POSTGRES_PORT"),
+		PostgresUser:     l.str("POSTGRES_USER"),
+		PostgresPassword: l.str("POSTGRES_PASSWORD"),
+		PostgresDB:       l.str("POSTGRES_DB"),
+		SSLMode:          os.Getenv("SSL_MODE"),            // optional
+		PoolMode:         os.Getenv("PGBOUNCER_POOL_MODE"), // optional
+		MaxClientConn:    l.int("PGBOUNCER_MAX_CLIENT_CONN"),
+		DefaultPoolSize:  l.int("PGBOUNCER_DEFAULT_POOL_SIZE"),
+		JWTSecret:        l.str("JWT_SECRET"),
 	}
 
-	postgresPort, err := getRequiredInt("POSTGRES_PORT")
-	if err != nil {
-		return config, err
+	if err := errors.Join(l.errs...); err != nil {
+		return Config{}, err
 	}
-
-	if postgresPort < 1 || postgresPort > 65535 {
-		return config, errors.New("POSTGRES_PORT must be between 1 and 65535")
-	}
-
-	maxClientConn, err := getRequiredInt("PGBOUNCER_MAX_CLIENT_CONN")
-	if err != nil {
-		return config, err
-	}
-
-	if maxClientConn <= 0 {
-		return config, errors.New("PGBOUNCER_MAX_CLIENT_CONN must be positive")
-	}
-
-	maxPoolSize, err := getRequiredInt("PGBOUNCER_DEFAULT_POOL_SIZE")
-	if err != nil {
-		return config, err
-	}
-
-	if maxPoolSize <= 0 {
-		return config, errors.New("PGBOUNCER_DEFAULT_POOL_SIZE must be positive")
-	}
-
-	config = Config{
-		POSTGRES_HOST:               os.Getenv("POSTGRES_HOST"),
-		POSTGRES_USER:               os.Getenv("POSTGRES_USER"),
-		POSTGRES_PASSWORD:           os.Getenv("POSTGRES_PASSWORD"),
-		POSTGRES_DB:                 os.Getenv("POSTGRES_DB"),
-		POSTGRES_PORT:               postgresPort,
-		SSL_MODE:                    os.Getenv("SSL_MODE"),
-		PGBOUNCER_POOL_MODE:         os.Getenv("PGBOUNCER_POOL_MODE"),
-		PGBOUNCER_MAX_CLIENT_CONN:   maxClientConn,
-		PGBOUNCER_DEFAULT_POOL_SIZE: maxPoolSize,
-	}
-
-	return config, nil
+	return cfg, nil
 }

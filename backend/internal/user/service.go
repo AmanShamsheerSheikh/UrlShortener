@@ -112,6 +112,10 @@ func (s *Service) Login(
 		return "", "", ErrInvalidCredentials
 	}
 
+	if len([]byte(req.Password)) > 72 {
+		return "", "", ErrInvalidCredentials
+	}
+
 	req.Email = normalizeEmail(req.Email)
 
 	existinguser, err := s.repo.GetByEmail(ctx, req.Email)
@@ -153,7 +157,7 @@ func (s *Service) RefreshAuthToken(
 	req RefreshTokenRequest,
 ) (string, string, error) {
 
-	if req.RefreshToken == "" {
+	if strings.TrimSpace(req.RefreshToken) == "" {
 		return "", "", ErrEmptyRefreshToken
 	}
 
@@ -196,7 +200,7 @@ func (s *Service) Logout(
 	req LogoutRequest,
 ) error {
 
-	if req.RefreshToken == "" {
+	if strings.TrimSpace(req.RefreshToken) == "" {
 		return ErrEmptyRefreshToken
 	}
 
