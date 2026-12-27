@@ -24,23 +24,23 @@ func CreatePostgresPool(ctx context.Context) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("failed to create base config: %w", err)
 	}
 
-	poolConfig.ConnConfig.Host = cfg.POSTGRES_HOST
-	poolConfig.ConnConfig.Port = uint16(cfg.POSTGRES_PORT)
-	poolConfig.ConnConfig.User = cfg.POSTGRES_USER
-	poolConfig.ConnConfig.Password = cfg.POSTGRES_PASSWORD
-	poolConfig.ConnConfig.Database = cfg.POSTGRES_DB
+	poolConfig.ConnConfig.Host = cfg.PostgresHost
+	poolConfig.ConnConfig.Port = uint16(cfg.PostgresPort)
+	poolConfig.ConnConfig.User = cfg.PostgresUser
+	poolConfig.ConnConfig.Password = cfg.PostgresPassword
+	poolConfig.ConnConfig.Database = cfg.PostgresDB
 
-	switch cfg.SSL_MODE {
+	switch cfg.SSLMode {
 	case "disable", "":
 		poolConfig.ConnConfig.TLSConfig = nil
 	case "verify-full":
-		poolConfig.ConnConfig.TLSConfig = &tls.Config{ServerName: cfg.POSTGRES_HOST}
+		poolConfig.ConnConfig.TLSConfig = &tls.Config{ServerName: cfg.PostgresHost}
 	default:
-		return nil, fmt.Errorf("unsupported sslmode: %s", cfg.SSL_MODE)
+		return nil, fmt.Errorf("unsupported sslmode: %s", cfg.SSLMode)
 	}
 
-	poolConfig.MaxConns = int32(cfg.PGBOUNCER_MAX_CLIENT_CONN)
-	poolConfig.MinConns = int32(cfg.PGBOUNCER_DEFAULT_POOL_SIZE)
+	poolConfig.MaxConns = int32(cfg.MaxClientConn)
+	poolConfig.MinConns = int32(cfg.DefaultPoolSize)
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
