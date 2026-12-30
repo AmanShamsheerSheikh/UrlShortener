@@ -32,6 +32,15 @@ func main() {
 
 	fmt.Println("Connected to pool!")
 
+	rdb, err := database.CreateRedisConnection()
+
+	if err != nil {
+		slog.Error("Error connecting to redis", "error", err)
+		os.Exit(1)
+	}
+
+	defer rdb.Close()
+
 	secret, exists := os.LookupEnv("JWT_SECRET")
 	if !exists || secret == "" {
 		slog.Error("JWT secret not found")
@@ -50,26 +59,26 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /{shortCode}", urlHandler.FetchLongUrl)
+	mux.Handle("GET /{shortCode}", middleware.TokenRateLimtingUserIp(http.HandlerFunc(urlHandler.FetchLongUrl), rdb))
 
-	mux.HandleFunc("POST /auth/register", userHandler.Register)
+	mux.Handle("POST /auth/register", middleware.TokenRateLimtingUserIp(http.HandlerFunc(userHandler.Register), rdb))
 
-	mux.HandleFunc("POST /auth/login", userHandler.Login)
+	mux.Handle("POST /auth/login", middleware.TokenRateLimtingUserIp(http.HandlerFunc(userHandler.Login), rdb))
 
-	mux.HandleFunc("POST /auth/refresh", userHandler.RefreshAuthToken)
+	mux.Handle("POST /auth/refresh", middleware.TokenRateLimtingUserIp(http.HandlerFunc(userHandler.RefreshAuthToken), rdb))
 
-	mux.HandleFunc("POST /auth/logout", userHandler.Logout)
+	mux.Handle("POST /auth/logout", middleware.TokenRateLimtingUserIp(http.HandlerFunc(userHandler.Logout), rdb))
 
 	mux.Handle("POST /api/urls",
-		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.CreateShortUrl), jwtService),
+		middleware.LoginMiddleware(middleware.TokenRateLimtingUserId(http.HandlerFunc(urlHandler.CreateShortUrl), rdb), jwtService),
 	)
 
 	mux.Handle("GET /api/urls",
-		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.GetUrls), jwtService),
+		middleware.LoginMiddleware(middleware.TokenRateLimtingUserId(http.HandlerFunc(urlHandler.GetUrls), rdb), jwtService),
 	)
 
 	mux.Handle("POST /api/delete",
-		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.DeleteUrl), jwtService),
+		middleware.LoginMiddleware(middleware.TokenRateLimtingUserId(http.HandlerFunc(urlHandler.DeleteUrl), rdb), jwtService),
 	)
 
 	srv := &http.Server{
