@@ -2,20 +2,19 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/AmanShamsheerSheikh/UrlShortener/internal/auth"
 	"github.com/AmanShamsheerSheikh/UrlShortener/internal/database"
 	"github.com/AmanShamsheerSheikh/UrlShortener/internal/middleware"
+	"github.com/AmanShamsheerSheikh/UrlShortener/internal/url"
 	"github.com/AmanShamsheerSheikh/UrlShortener/internal/user"
 )
 
@@ -45,25 +44,13 @@ func main() {
 	userServicer := user.NewService(userRepo, jwtService)
 	userHandler := user.NewHandler(userServicer)
 
+	urlRepo := url.NewPostgresRepository(pool)
+	urlService := url.NewService(urlRepo)
+	urlHandler := url.NewHandler(urlService)
+
 	mux := http.NewServeMux()
 
-	mux.Handle("GET /{$}", middleware.LoginMiddleware(
-		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-
-			userId, ok := middleware.GetUserID(r.Context())
-
-			if !ok {
-				http.Error(w, "Invalid request", http.StatusInternalServerError)
-				return
-			}
-
-			json.NewEncoder(w).Encode(
-				map[string]string{"message": "Hello From " + strconv.FormatInt(userId, 10)},
-			)
-		}),
-		jwtService,
-	))
+	mux.HandleFunc("GET /", urlHandler.FetchLongUrl)
 
 	mux.HandleFunc("POST /auth/register", userHandler.Register)
 
@@ -72,6 +59,14 @@ func main() {
 	mux.HandleFunc("POST /auth/refresh", userHandler.RefreshAuthToken)
 
 	mux.HandleFunc("POST /auth/logout", userHandler.Logout)
+
+	mux.Handle("POST /api/urls",
+		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.CreateShortUrl), jwtService),
+	)
+
+	mux.Handle("GET /api/urls",
+		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.GetUrls), jwtService),
+	)
 
 	srv := &http.Server{
 		Addr:              ":8080",

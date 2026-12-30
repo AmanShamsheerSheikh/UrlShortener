@@ -9,9 +9,6 @@ type User struct {
 	CreatedAt    time.Time
 }
 
-type RefreshToken struct {
-}
-
 type RegisterRequest struct {
 	Email    string
 	Password string
@@ -28,9 +25,4 @@ type RefreshTokenRequest struct {
 
 type LogoutRequest struct {
 	RefreshToken string `json:"refresh_token"`
-}
-
-type AuthResponse struct {
-	User  User
-	Token string
 }
