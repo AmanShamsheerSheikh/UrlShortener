@@ -20,4 +20,5 @@ var (
 	ErrSelfReference      = &Error{http.StatusBadRequest, "URL cannot point to this shortener"}
 	ErrURLAlreadyExists   = &Error{http.StatusConflict, "you have already shortened this URL"}
 	ErrInternal           = &Error{http.StatusInternalServerError, "internal server error"}
+	ErrURLNotFound        = &Error{http.StatusNotFound, "short URL not found"}
 )

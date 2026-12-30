@@ -50,7 +50,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /", urlHandler.FetchLongUrl)
+	mux.HandleFunc("GET /{shortCode}", urlHandler.FetchLongUrl)
 
 	mux.HandleFunc("POST /auth/register", userHandler.Register)
 

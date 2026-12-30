@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 
 	"github.com/AmanShamsheerSheikh/UrlShortener/internal/middleware"
 )
@@ -96,6 +95,7 @@ func (h *Handler) GetUrls(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		writeError(w, err)
+		return
 	}
 
 	writeJSON(w, http.StatusOK, urls)
@@ -104,7 +104,7 @@ func (h *Handler) GetUrls(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) FetchLongUrl(w http.ResponseWriter, r *http.Request) {
 
-	shortCode := strings.TrimPrefix(r.URL.Path, "/")
+	shortCode := r.PathValue("shortCode")
 
 	longUrl, err := h.service.FetchLongUrl(r.Context(), shortCode)
 

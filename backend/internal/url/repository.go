@@ -2,8 +2,10 @@ package url
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -160,6 +162,10 @@ func (repo *PostgresRepository) FetchLongUrl(
 		query,
 		shortCode,
 	).Scan(&longUrl)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrURLNotFound
+	}
 
 	if err != nil {
 		return "", err
