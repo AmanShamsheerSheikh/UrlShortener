@@ -244,5 +244,19 @@ func (s *Service) FetchLongUrl(
 	}
 
 	return longUrl, nil
+}
 
+func (s *Service) DeleteUrl(
+	ctx context.Context,
+	userId int64,
+	shortCode string,
+) error {
+
+	err := s.repo.DeleteUrl(ctx, userId, shortCode)
+
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

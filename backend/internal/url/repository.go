@@ -15,6 +15,7 @@ type Repository interface {
 	GetNextId(ctx context.Context) (int64, error)
 	Fetchurls(ctx context.Context, userId int64) ([]UrlFetchResponse, error)
 	FetchLongUrl(ctx context.Context, shortCode string) (string, error)
+	DeleteUrl(ctx context.Context, userId int64, shortCode string) error
 }
 
 type PostgresRepository struct {
@@ -172,4 +173,34 @@ func (repo *PostgresRepository) FetchLongUrl(
 	}
 
 	return longUrl, nil
+}
+
+func (repo *PostgresRepository) DeleteUrl(
+	ctx context.Context,
+	userId int64,
+	shortCode string,
+) error {
+
+	query := `
+		DELETE FROM urls
+		where user_id = $1 and short_code = $2
+	`
+
+	res, err := repo.db.Exec(
+		ctx,
+		query,
+		userId,
+		shortCode,
+	)
+
+	if err != nil {
+		return err
+	}
+
+	rowsAffected := res.RowsAffected()
+	if rowsAffected == 0 {
+		return ErrorNoRowsAffected
+	}
+
+	return nil
 }

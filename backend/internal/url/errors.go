@@ -21,4 +21,5 @@ var (
 	ErrURLAlreadyExists   = &Error{http.StatusConflict, "you have already shortened this URL"}
 	ErrInternal           = &Error{http.StatusInternalServerError, "internal server error"}
 	ErrURLNotFound        = &Error{http.StatusNotFound, "short URL not found"}
+	ErrorNoRowsAffected   = &Error{http.StatusNotFound, "no rows found"}
 )

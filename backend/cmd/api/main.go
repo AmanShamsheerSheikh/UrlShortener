@@ -68,6 +68,10 @@ func main() {
 		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.GetUrls), jwtService),
 	)
 
+	mux.Handle("POST /api/delete",
+		middleware.LoginMiddleware(http.HandlerFunc(urlHandler.DeleteUrl), jwtService),
+	)
+
 	srv := &http.Server{
 		Addr:              ":8080",
 		Handler:           mux,

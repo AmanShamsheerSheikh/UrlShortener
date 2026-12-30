@@ -114,5 +114,34 @@ func (h *Handler) FetchLongUrl(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, longUrl, http.StatusFound)
+}
 
+func (h *Handler) DeleteUrl(w http.ResponseWriter, r *http.Request) {
+
+	userId, ok := middleware.GetUserID(r.Context())
+
+	if !ok {
+		writeError(w, errors.New("user ID missing from request context"))
+		return
+	}
+
+	var deleteUrl DeleteUrlRequest
+
+	err := json.NewDecoder(r.Body).Decode(&deleteUrl)
+
+	if err != nil {
+		writeError(w, ErrInvalidBody)
+		return
+	}
+
+	err = h.service.DeleteUrl(r.Context(), userId, deleteUrl.ShortCode)
+
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"message": "URL deleted successfully",
+	})
 }
